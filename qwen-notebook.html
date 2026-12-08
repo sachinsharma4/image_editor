@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Qwen Notebook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.8/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/latex.js@0.12.6/dist/latex.js"></script>
+<style>
+:root{--paper:#fbfaf6;--grid:#e4e8ef;--ink:#1d2a44;--blue:#2350a8;--pencil:#6b7280;--hi:#fff3a6;--line:#d5dae3;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--paper:#14181f;--grid:#1d232d;--ink:#e6e9ef;--blue:#8fb0ff;--pencil:#9aa3b2;--hi:#3d3a1c;--line:#2c3442;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px;color:var(--ink);font:16px/1.6 "Work Sans",system-ui,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) 0 env(safe-area-inset-left,0)}
+header{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.6rem 1rem;border-bottom:2px solid var(--ink);background:var(--paper)}
+header h1{font:600 1.15rem "Literata",Georgia,serif;margin:0;flex:1 0 100%}
+@media (min-width:760px){header h1{flex:1 0 auto}}
+select,button,textarea{font:inherit;color:inherit}
+select{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:.35rem;min-width:0}
+#model{flex:1 1 12rem}
+button{border:2px solid var(--ink);background:var(--paper);border-radius:6px;padding:.4rem .9rem;font-weight:600;cursor:pointer}
+button.primary{background:var(--blue);border-color:var(--blue);color:var(--paper)}
+button:disabled,select:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#status{font-size:.85rem;color:var(--pencil);padding:.35rem 1rem;background:var(--paper);border-bottom:1px solid var(--line)}
+#bar{height:3px;background:var(--blue);width:0;transition:width .2s}
+main{flex:1;overflow-y:auto;padding:1rem}
+.msg{max-width:46rem;margin:0 auto 1.2rem}
+.user{background:var(--hi);padding:.5rem .8rem;border-radius:4px;width:fit-content;max-width:85%;margin-left:auto;white-space:pre-wrap}
+.bot{font-family:"Literata",Georgia,serif;font-size:1.02rem;line-height:1.7;background:var(--paper);padding:.2rem .9rem;border-left:3px solid var(--blue)}
+.bot pre{background:var(--grid);padding:.7rem;border-radius:4px;overflow-x:auto;font-size:.85rem}
+.bot table{border-collapse:collapse;display:block;overflow-x:auto}
+.bot td,.bot th{border:1px solid var(--line);padding:.3rem .6rem}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:.2rem 0}
+.latexdoc{border:1px dashed var(--line);padding:.6rem;margin:.6rem 0;overflow-x:auto}
+.empty{max-width:30rem;margin:12vh auto 0;text-align:center;color:var(--pencil)}
+.empty b{display:block;font:600 1.5rem "Literata",Georgia,serif;color:var(--ink);margin-bottom:.4rem}
+footer{display:flex;gap:.5rem;padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom,0));border-top:2px solid var(--ink);background:var(--paper)}
+textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:6px;padding:.55rem;background:var(--paper);max-height:35vh;font-size:16px}
+@media (prefers-reduced-motion:reduce){#bar{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Qwen Notebook</h1>
+  <select id="backend" aria-label="Run on">
+    <option value="cpu">CPU</option>
+    <option value="gpu">WebGPU</option>
+  </select>
+  <select id="model" aria-label="Model"></select>
+  <button id="load" class="primary">Load</button>
+  <button id="open" title="Load a .gguf file from this device (runs on CPU)">Open file</button>
+  <input id="file" type="file" accept=".gguf" multiple hidden>
+</header>
+<div id="bar"></div>
+<div id="status">Starting…</div>
+<main id="chat"><div class="empty" id="empty"><b>Ask anything.</b>Pick CPU or WebGPU, choose a model size, or open a .gguf file you already have.</div></main>
+<footer>
+  <textarea id="input" rows="1" placeholder="Load a model to start" disabled></textarea>
+  <button id="send" class="primary" disabled>Send</button>
+</footer>
+<script type="module">
+const $=id=>document.getElementById(id);
+const status=t=>$('status').textContent=t;
+const bar=f=>$('bar').style.width=(f*100)+'%';
+const mb=b=>(b/1048576).toFixed(0);
+const WL='https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.1/esm/';
+const HF='https://huggingface.co/Qwen/';
+const CPU_MODELS=[
+  ['Qwen2.5 0.5B Instruct (≈400 MB)',HF+'Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf'],
+  ['Qwen2.5 1.5B Instruct (≈1.1 GB)',HF+'Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf'],
+  ['Qwen2.5 3B Instruct (≈2 GB)',HF+'Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf'],
+  ['Qwen2.5 7B Instruct (≈4.7 GB)',[1,2].map(i=>HF+`Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m-0000${i}-of-00002.gguf`)],
+];
+let webllm,eng=null,busy=false;
+const history=[{role:'system',content:'You are a helpful assistant. Use Markdown. Write math with LaTeX: $...$ inline and $$...$$ for display. For full LaTeX documents use a ```latex code block.'}];
+
+// ---- rendering ----
+const math=(t,d)=>{try{return katex.renderToString(t,{displayMode:d,throwOnError:false});}catch{return t;}};
+function latexDoc(src){
+  try{
+    if(!/\\begin\{document\}/.test(src)) src='\\documentclass{article}\\begin{document}'+src+'\\end{document}';
+    const doc=latexjs.parse(src,{generator:new latexjs.HtmlGenerator({hyphenate:false})});
+    const box=document.createElement('div');box.className='latexdoc';box.appendChild(doc.domFragment());
+    return box.outerHTML;
+  }catch{return null;}
+}
+function render(text){
+  const store=[],keep=h=>`@@M${store.push(h)-1}@@`;
+  text=text.replace(/```(?:latex|tex)\n([\s\S]*?)```/g,(m,s)=>{const h=latexDoc(s);return h?keep(h):m;});
+  text=text.replace(/```[\s\S]*?(```|$)|`[^`\n]+`/g,m=>keep(DOMPurify.sanitize(marked.parse(m)).replace(/^<p>|<\/p>\n?$/g,'')));
+  text=text.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g,(m,a,b)=>keep(math(a??b,true)))
+           .replace(/\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g,(m,a,b)=>keep(math(a??b,false)));
+  return DOMPurify.sanitize(marked.parse(text)).replace(/@@M(\d+)@@/g,(m,i)=>store[i]);
+}
+
+// ---- model lists ----
+async function fillModels(){
+  const sel=$('model');sel.innerHTML='';
+  if($('backend').value==='cpu'){
+    CPU_MODELS.forEach(([name],i)=>sel.add(new Option(name,i)));
+    sel.value='1';
+  }else{
+    status('Loading the WebGPU library…');
+    webllm??=await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.78/+esm');
+    const list=webllm.prebuiltAppConfig.model_list.filter(m=>/qwen/i.test(m.model_id));
+    list.forEach(m=>sel.add(new Option(m.model_id.replace(/-MLC$/,'')+(m.vram_required_MB?` (≈${(m.vram_required_MB/1024).toFixed(1)} GB VRAM)`:''),m.model_id)));
+    sel.value=(list.find(m=>/1\.5B-Instruct-q4f16/.test(m.model_id))||list[0]).model_id;
+  }
+  status('Choose a model and press Load. The first load downloads it; later loads come from cache.');
+}
+$('backend').onchange=()=>fillModels().catch(e=>status('Could not list models: '+e.message));
+
+// ---- engines ----
+async function cpuEngine(src){
+  const {Wllama}=await import(WL+'index.js');
+  const w=new Wllama({'single-thread/wllama.wasm':WL+'single-thread/wllama.wasm','multi-thread/wllama.wasm':WL+'multi-thread/wllama.wasm'});
+  const opts={n_ctx:4096,progressCallback:({loaded,total})=>{bar(loaded/total);status(`Downloading ${mb(loaded)} / ${mb(total)} MB`);}};
+  if(src[0] instanceof File){status('Reading file…');await w.loadModel(src,opts);} else await w.loadModelFromUrl(src,opts);
+  return{
+    chat:(msgs,on)=>w.createChatCompletion(msgs,{nPredict:1024,sampling:{temp:0.7,top_p:0.9},onNewToken:(t,p,cur)=>on(cur)}),
+    unload:()=>w.exit()};
+}
+async function gpuEngine(id){
+  const e=await webllm.CreateMLCEngine(id,{initProgressCallback:p=>{status(p.text);bar(p.progress);}});
+  return{
+    chat:async(msgs,on)=>{let t='';const s=await e.chat.completions.create({messages:msgs,stream:true,temperature:0.7});
+      for await(const c of s){t+=c.choices[0]?.delta?.content||'';on(t);}return t;},
+    unload:()=>e.unload()};
+}
+function lock(on){['backend','model','load','open'].forEach(id=>$(id).disabled=on);$('input').disabled=$('send').disabled=on||!eng;}
+async function load(src){
+  lock(true);
+  try{
+    if(eng){await eng.unload();eng=null;}
+    eng=src.files?await cpuEngine(src.files)
+      :$('backend').value==='cpu'?await cpuEngine([].concat(CPU_MODELS[$('model').value][1]))
+      :await gpuEngine($('model').value);
+    bar(0);status(`Ready${src.name?' — '+src.name:''}. Ask a question.`);
+    $('input').placeholder='Ask Qwen…';
+  }catch(e){bar(0);status('Load failed: '+e.message+($('backend').value==='gpu'?' If your GPU lacks 16-bit float support, pick a q4f32 model.':''));}
+  lock(false);if(eng)$('input').focus();
+}
+$('load').onclick=()=>load({});
+$('open').onclick=()=>$('file').click();
+$('file').onchange=e=>{
+  const files=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name));
+  if(files.length){$('backend').value='cpu';fillModels();load({files,name:files[0].name});}
+  e.target.value='';
+};
+
+// ---- chat ----
+function add(cls,html){
+  $('empty')?.remove();
+  const d=document.createElement('div');d.className='msg '+cls;d.innerHTML=html;
+  $('chat').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;return d;
+}
+async function send(){
+  const q=$('input').value.trim();if(!q||busy||!eng)return;
+  busy=true;$('send').disabled=true;$('input').value='';grow();
+  add('user','').textContent=q;history.push({role:'user',content:q});
+  const out=add('bot','<p>…</p>');let text='',queued=false;
+  const paint=()=>{queued=false;out.innerHTML=render(text);$('chat').scrollTop=$('chat').scrollHeight;};
+  try{
+    const final=await eng.chat(history,t=>{text=t;if(!queued){queued=true;requestAnimationFrame(paint);}});
+    text=final||text;paint();history.push({role:'assistant',content:text});
+  }catch(e){out.textContent='Generation stopped: '+e.message;history.pop();}
+  busy=false;$('send').disabled=false;
+}
+function grow(){const t=$('input');t.style.height='auto';t.style.height=t.scrollHeight+'px';}
+$('send').onclick=send;
+$('input').addEventListener('input',grow);
+$('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();send();}});
+
+if(!navigator.gpu){const o=$('backend').options[1];o.disabled=true;o.text='WebGPU (not available)';}
+fillModels();
+</script>
+</body>
+</html>
