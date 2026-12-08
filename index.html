@@ -1,335 +1,133 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Qwen Notebook</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.8/purify.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/latex.js@0.12.6/dist/latex.js"></script>
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cutout – remove backgrounds and upscale</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#1faf5a">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
 <style>
-:root{--paper:#fbfaf6;--grid:#e4e8ef;--ink:#1d2a44;--blue:#2350a8;--pencil:#6b7280;--hi:#fff3a6;--line:#d5dae3;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--paper:#14181f;--grid:#1d232d;--ink:#e6e9ef;--blue:#8fb0ff;--pencil:#9aa3b2;--hi:#3d3a1c;--line:#2c3442;color-scheme:dark}}
+:root{--bg:#eef0f3;--ink:#15181d;--mut:#5d6470;--card:#fff;--line:#d9dde3;--key:#1faf5a;--c1:#d8dce2;--c2:#f7f8fa;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#16191e;--ink:#e9ecf0;--mut:#9aa2ad;--card:#1f2329;--line:#313740;--key:#35c873;--c1:#2a2f36;--c2:#353b43;color-scheme:dark}}
 *{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{background:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px;color:var(--ink);font:16px/1.6 "Work Sans",system-ui,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) 0 env(safe-area-inset-left,0)}
-header{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.6rem 1rem;border-bottom:2px solid var(--ink);background:var(--paper)}
-header h1{font:600 1.15rem "Literata",Georgia,serif;margin:0;flex:1 0 100%}
-@media (min-width:760px){header h1{flex:1 0 auto}}
-select,button,textarea{font:inherit;color:inherit}
-select{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:.35rem;min-width:0}
-#model{flex:1 1 12rem}
-button{border:2px solid var(--ink);background:var(--paper);border-radius:6px;padding:.4rem .9rem;font-weight:600;cursor:pointer}
-button.primary{background:var(--blue);border-color:var(--blue);color:var(--paper)}
-button:disabled,select:disabled{opacity:.45;cursor:not-allowed}
-button:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-#status{font-size:.85rem;color:var(--pencil);padding:.35rem 1rem;background:var(--paper);border-bottom:1px solid var(--line)}
-#bar{height:3px;background:var(--blue);width:0;transition:width .2s}
-main{flex:1;overflow-y:auto;padding:1rem}
-.msg{max-width:46rem;margin:0 auto 1.2rem}
-.user{background:var(--hi);padding:.5rem .8rem;border-radius:4px;width:fit-content;max-width:85%;margin-left:auto;white-space:pre-wrap}
-.bot{font-family:"Literata",Georgia,serif;font-size:1.02rem;line-height:1.7;background:var(--paper);padding:.2rem .9rem;border-left:3px solid var(--blue)}
-.bot pre{background:var(--grid);padding:.7rem;border-radius:4px;overflow-x:auto;font-size:.85rem}
-.bot table{border-collapse:collapse;display:block;overflow-x:auto}
-.bot td,.bot th{border:1px solid var(--line);padding:.3rem .6rem}
-.katex-display{overflow-x:auto;overflow-y:hidden;padding:.2rem 0}
-.latexdoc{border:1px dashed var(--line);padding:.6rem;margin:.6rem 0;overflow-x:auto}
-.empty{max-width:30rem;margin:12vh auto 0;text-align:center;color:var(--pencil)}
-.empty b{display:block;font:600 1.5rem "Literata",Georgia,serif;color:var(--ink);margin-bottom:.4rem}
-footer{display:flex;gap:.5rem;padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom,0));border-top:2px solid var(--ink);background:var(--paper)}
-textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:6px;padding:.55rem;background:var(--paper);max-height:35vh;font-size:16px}
-dialog{border:2px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);width:min(36rem,94vw);max-height:85vh;padding:1rem}
-dialog::backdrop{background:rgba(0,0,0,.4)}
-dialog h2{font:600 1.1rem "Literata",Georgia,serif;margin:1rem 0 .4rem}
-.row{display:flex;gap:.4rem;align-items:center;padding:.45rem 0;border-bottom:1px solid var(--line)}
-.row div{flex:1;min-width:0}.row b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
-.row small,.muted{color:var(--pencil);font-size:.8rem}.row button,.acts button{padding:.25rem .6rem;font-size:.85rem}
-.acts{display:flex;flex-wrap:wrap;gap:.4rem}
-#mode[aria-pressed=true]{background:var(--ink);color:var(--paper)}
-:root{--del:#f6c9c9;--ins:#c9ecc9}@media (prefers-color-scheme:dark){:root{--del:#5a2525;--ins:#1f4a2a}}
-.diff{white-space:pre-wrap}.chg{cursor:pointer;border-radius:3px}
-.chg del{background:var(--del)}.chg ins{background:var(--ins);text-decoration:none}
-.chg.rej ins{display:none}.chg.rej del{background:none;text-decoration:none;outline:1px dashed var(--pencil)}
-@media (prefers-reduced-motion:reduce){#bar{transition:none}}
-</style>
-</head>
-<body>
-<header>
-  <h1>Qwen Notebook</h1>
-  <select id="backend" aria-label="Run on">
-    <option value="cpu">CPU</option>
-    <option value="gpu">WebGPU</option>
-  </select>
-  <select id="model" aria-label="Model"></select>
-  <button id="load" class="primary">Load</button>
-  <button id="chatsBtn">Chats</button>
-  <button id="open" title="Load a .gguf model file from this device">Open file</button>
-  <input id="file" type="file" accept=".gguf" multiple hidden>
-</header>
-<dialog id="panel">
-  <div class="acts"><button id="newChat" class="primary">New chat</button><button id="expAll">Export all chats</button><button id="delChats">Delete all chats</button><button id="close" style="margin-left:auto">Close</button></div>
-  <h2>Saved chats</h2><div id="chats"></div>
-  <h2>Saved models</h2><div id="models"></div>
-  <div class="acts" style="margin-top:.6rem"><button id="delModels">Delete all saved models</button></div>
-</dialog>
-<div id="bar"></div>
-<div id="status">Starting…</div>
-<main id="chat"><div class="empty" id="empty"><b>Ask anything.</b>Pick CPU or WebGPU, choose a model size, or open a .gguf file you already have.</div></main>
-<footer>
-  <button id="mode" aria-pressed="false" title="Academic grammar correction">Grammar</button>
-  <textarea id="input" rows="1" placeholder="Load a model to start" disabled></textarea>
-  <button id="send" class="primary" disabled>Send</button>
-</footer>
+body{margin:0;font:15px/1.5 "Bricolage Grotesque",system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:720px;margin:auto;padding:18px 16px 40px}
+h1{font-size:clamp(34px,9vw,52px);font-weight:800;line-height:1;margin:6px 0 4px;letter-spacing:-.02em}
+h2{font-size:18px;margin:0 0 10px}.mut{color:var(--mut);font-size:13px}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:16px}
+.drop{display:block;border:2px dashed var(--key);border-radius:12px;padding:26px 12px;text-align:center;cursor:pointer;font-weight:500}
+.drop:focus-within{outline:3px solid var(--key);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button,select{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px}
+button.go{background:var(--key);color:#fff;border:0;font-weight:800;flex:1}
+button:disabled{opacity:.45}button:focus-visible,select:focus-visible{outline:3px solid var(--key);outline-offset:2px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.chk{background:repeating-conic-gradient(var(--c1) 0 25%,var(--c2) 0 50%) 0 0/18px 18px;border-radius:10px;overflow:hidden;min-height:90px;display:grid;place-items:center}
+.chk img{max-width:100%;display:block}
+progress{width:100%;accent-color:var(--key);margin-top:10px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.gal figure{margin:0}.gal figcaption{display:flex;gap:4px;margin-top:6px}.gal button{flex:1;padding:6px;min-height:36px;font-size:13px}
+</style></head><body><main>
+<h1>Cutout</h1><p class="mut" id="env">Checking your device…</p>
+<section>
+<label class="drop"><input type="file" id="file" accept="image/*" hidden>Choose a photo</label>
+<div class="row"><select id="mode" aria-label="What to do"><option value="both">Remove background and upscale 2×</option><option value="bg">Remove background</option><option value="up">Upscale 2×</option></select>
+<button class="go" id="run" disabled>Process</button></div>
+<progress id="prog" hidden></progress><p class="mut" id="status" aria-live="polite"></p>
+<div class="cmp"><div class="chk"><img id="inImg" alt="Original"></div><div class="chk"><img id="outImg" alt="Result"></div></div>
+<div class="row"><button id="save" disabled>Save</button><button id="share" disabled>Share</button><button id="dl" disabled>Download</button></div>
+</section>
+<section><h2>Saved images</h2><div class="gal" id="gal"></div></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/upscaler@1.0.0-beta.19/dist/browser/umd/upscaler.min.js"></script>
 <script type="module">
-const $=id=>document.getElementById(id);
-const status=t=>$('status').textContent=t;
-const bar=f=>$('bar').style.width=(f*100)+'%';
-const mb=b=>(b/1048576).toFixed(0);
-const WL='https://cdn.jsdelivr.net/npm/@wllama/wllama@3.13.0/esm/';
-const HF='https://huggingface.co/Qwen/';
-const MODELS=[
-  {name:'Qwen3.5 2B — best all-rounder (≈1.3 GB)',repo:'lmstudio-community/Qwen3.5-2B-GGUF',quant:'Q4_K_M'},
-  {name:'LFM2.5 1.2B Thinking — fast, strong at math (≈0.7 GB)',repo:'LiquidAI/LFM2.5-1.2B-Thinking-GGUF',quant:'Q4_K_M'},
-  {name:'Qwen2.5 3B Instruct — laptop (≈2 GB)',urls:[HF+'Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf']},
-  {name:'Qwen2.5 7B Instruct — laptop (≈4.7 GB)',urls:[1,2].map(i=>HF+`Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m-0000${i}-of-00002.gguf`)},
-];
-const SYS={role:'system',content:'You are a helpful assistant. Use Markdown. Write math with LaTeX: $...$ inline and $$...$$ for display. For full LaTeX documents use a ```latex code block.'};
-let webllm,gpuCfg,eng=null,busy=false,cur;
+import {AutoModel,AutoProcessor,RawImage} from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
+const $=id=>document.getElementById(id), acts=['save','share','dl'];
+let srcBlob=null,outBlob=null,hasGPU=false,bg=null,up=null;
+const status=(t,p)=>{$('status').textContent=t;$('prog').hidden=p==null;if(p!=null){if(p<0)$('prog').removeAttribute('value');else $('prog').value=p}};
 
-// ---- IndexedDB ----
-const db=await new Promise((res,rej)=>{const r=indexedDB.open('qwen-notebook',1);
-  r.onupgradeneeded=()=>{r.result.createObjectStore('chats',{keyPath:'id'});r.result.createObjectStore('models',{keyPath:'key'});};
-  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
-const tx=(s,m,f)=>new Promise((res,rej)=>{const t=db.transaction(s,m),q=f(t.objectStore(s));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error);});
-const get=(s,k)=>tx(s,'readonly',o=>o.get(k)),put=(s,v)=>tx(s,'readwrite',o=>o.put(v)),
-      del=(s,k)=>tx(s,'readwrite',o=>o.delete(k)),all=s=>tx(s,'readonly',o=>o.getAll()),clear=s=>tx(s,'readwrite',o=>o.clear());
-navigator.storage?.persist?.();
+// WebGPU detection → fallback to WASM (BiRefNet) and WebGL/CPU (upscaler)
+try{hasGPU=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch{}
+$('env').textContent=hasGPU?'WebGPU on: processing runs on your GPU.':'No WebGPU: using the WASM fallback, so processing is slower.';
 
-// ---- rendering ----
-const math=(t,d)=>{try{return katex.renderToString(t,{displayMode:d,throwOnError:false});}catch{return t;}};
-function latexDoc(src){
+// IndexedDB
+const db=await new Promise((res,rej)=>{const r=indexedDB.open('cutout',1);r.onupgradeneeded=()=>r.result.createObjectStore('imgs',{keyPath:'id',autoIncrement:true});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const tx=(m,f)=>new Promise((res,rej)=>{const t=db.transaction('imgs',m),r=f(t.objectStore('imgs'));t.oncomplete=()=>res(r.result);t.onerror=()=>rej(t.error)});
+
+function setInput(blob){srcBlob=blob;outBlob=null;$('inImg').src=URL.createObjectURL(blob);$('outImg').removeAttribute('src');$('run').disabled=false;acts.forEach(i=>$(i).disabled=true);status('')}
+$('file').onchange=e=>e.target.files[0]&&setInput(e.target.files[0]);
+
+async function loadBG(){
+  if(bg)return bg;const id='onnx-community/BiRefNet_lite-ONNX';
+  const progress_callback=p=>{if(p.status==='progress')status('Downloading model (first run only)…',p.progress/100)};
+  let model;
+  try{model=await AutoModel.from_pretrained(id,{device:hasGPU?'webgpu':'wasm',dtype:hasGPU?'fp16':'fp32',progress_callback})}
+  catch(e){console.warn('GPU load failed, falling back',e);model=await AutoModel.from_pretrained(id,{device:'wasm',dtype:'fp32',progress_callback})}
+  return bg={model,proc:await AutoProcessor.from_pretrained(id)};
+}
+async function loadUp(){
+  if(up)return up;
+  if(!await tf.setBackend('webgl'))await tf.setBackend('cpu');
+  await tf.ready();return up=new Upscaler();
+}
+async function getMask(blob){
+  const {model,proc}=await loadBG();status('Removing background…',-1);
+  const img=await RawImage.fromBlob(blob),{pixel_values}=await proc(img);
+  const {output_image}=await model({input_image:pixel_values});
+  return RawImage.fromTensor(output_image[0].sigmoid().mul(255).to('uint8')).resize(img.width,img.height);
+}
+const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+
+$('run').onclick=async()=>{
+  const mode=$('mode').value;$('run').disabled=true;
   try{
-    if(!/\\begin\{document\}/.test(src)) src='\\documentclass{article}\\begin{document}'+src+'\\end{document}';
-    const doc=latexjs.parse(src,{generator:new latexjs.HtmlGenerator({hyphenate:false})});
-    const box=document.createElement('div');box.className='latexdoc';box.appendChild(doc.domFragment());
-    return box.outerHTML;
-  }catch{return null;}
-}
-function render(text){
-  const store=[],keep=h=>`@@M${store.push(h)-1}@@`;
-  text=text.replace(/```(?:latex|tex)\n([\s\S]*?)```/g,(m,s)=>{const h=latexDoc(s);return h?keep(h):m;});
-  text=text.replace(/```[\s\S]*?(```|$)|`[^`\n]+`/g,m=>keep(DOMPurify.sanitize(marked.parse(m)).replace(/^<p>|<\/p>\n?$/g,'')));
-  text=text.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g,(m,a,b)=>keep(math(a??b,true)))
-           .replace(/\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g,(m,a,b)=>keep(math(a??b,false)));
-  return DOMPurify.sanitize(marked.parse(text)).replace(/@@M(\d+)@@/g,(m,i)=>store[i]);
-}
-
-// ---- model lists ----
-async function hfUrls(repo,quant){
-  const r=await fetch('https://huggingface.co/api/models/'+repo);
-  if(!r.ok)throw Error('could not reach Hugging Face (HTTP '+r.status+')');
-  const re=new RegExp('[-_.]'+quant+'(-\\d{5}-of-\\d{5})?\\.gguf$','i');
-  const f=(await r.json()).siblings.map(s=>s.rfilename).filter(n=>re.test(n)&&!/mmproj|UD-/i.test(n)).sort();
-  if(!f.length)throw Error(`no ${quant} file found in ${repo}`);
-  const parts=f.filter(n=>/-\d{5}-of-\d{5}\.gguf$/.test(n));
-  return (parts.length?parts:[f[0]]).map(n=>`https://huggingface.co/${repo}/resolve/main/${n}`);
-}
-async function fillModels(){
-  const sel=$('model'),keep=sel.value;sel.innerHTML='';
-  MODELS.forEach((m,i)=>sel.add(new Option(m.name,'b'+i)));
-  (await all('models')).filter(m=>m.key.startsWith('file:')).forEach(m=>sel.add(new Option('Your file: '+m.name,m.key)));
-  sel.value=[...sel.options].some(o=>o.value===keep)?keep:'b0';
-}
-
-// ---- model storage ----
-async function blobsFor(key,name,getUrls){
-  const hit=await get('models',key);
-  if(hit){status('Loading saved model…');return hit.blobs;}
-  status('Finding model files…');
-  const urls=await getUrls(),blobs=[];
-  for(const [i,u] of urls.entries()){
-    const r=await fetch(u);if(!r.ok)throw Error('download failed (HTTP '+r.status+')');
-    const total=+r.headers.get('content-length')||0,rd=r.body.getReader(),parts=[];let got=0;
-    for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
-      if(total)bar(got/total);status(`Downloading${urls.length>1?` part ${i+1}/${urls.length}`:''}: ${mb(got)}${total?' / '+mb(total):''} MB`);}
-    blobs.push(new Blob(parts));
-  }
-  status('Saving model to this device…');
-  await put('models',{key,name,size:blobs.reduce((a,b)=>a+b.size,0),blobs});
-  return blobs;
-}
-
-// ---- engine: wllama v3 (llama.cpp), CPU or WebGPU ----
-const noThink=t=>t.replace(/<think>[\s\S]*?(<\/think>|$)/g,'');
-async function engine(blobs,gpu){
-  const [{Wllama},{default:paths}]=await Promise.all([import(WL+'index.js'),import(WL+'wasm-from-cdn.js')]);
-  const w=new Wllama(paths);
-  status(gpu?'Starting model on WebGPU…':'Starting model on CPU…');
-  await w.loadModel(blobs,{n_ctx:4096,n_gpu_layers:gpu?999:0,jinja:true});
-  let stopped=false;
-  return{
-    chat:async(msgs,on,temp=0.7)=>{
-      stopped=false;let c='',r='';
-      const s=await w.createChatCompletion({messages:msgs,stream:true,max_tokens:2048,temperature:temp,top_p:0.9});
-      for await(const ch of s){
-        const d=ch.choices?.[0]?.delta||{};c+=d.content||'';r+=d.reasoning_content||'';
-        const vis=noThink(c).trimStart();
-        on(vis||(r||c.includes('<think>')?'_Thinking…_':''));
-        if(stopped){await s.return?.();break;}
-      }
-      return noThink(c).trim();},
-    stop:()=>{stopped=true;},
-    unload:()=>w.exit()};
-}
-function lock(on){['backend','model','load','open'].forEach(id=>$(id).disabled=on);$('input').disabled=$('send').disabled=on||!eng;}
-async function load(files,retry){
-  lock(true);const gpu=$('backend').value==='gpu';
-  try{
-    if(eng){await eng.unload();eng=null;}
-    const v=$('model').value;let label,blobs;
-    if(files){
-      label=files[0].name;const key='file:'+label;status('Saving your file to this device…');
-      await put('models',{key,name:label,size:files.reduce((a,b)=>a+b.size,0),blobs:files});
-      await fillModels();$('model').value=key;blobs=files;
-    }else if(v.startsWith('b')){
-      const m=MODELS[v.slice(1)];label=m.name.split(' — ')[0];
-      blobs=await blobsFor(m.repo?`hf:${m.repo}:${m.quant}`:'url:'+m.urls[0],label,async()=>m.urls||hfUrls(m.repo,m.quant));
-    }else{const m=await get('models',v);label=m.name;blobs=m.blobs;}
-    eng=await engine(blobs,gpu);
-    bar(0);status(`Ready: ${label} on ${gpu?'WebGPU':'CPU'}`);
-    $('input').placeholder=grammarOn()?'Paste text to correct…':'Ask anything…';
-  }catch(e){bar(0);
-    if(gpu&&!retry){$('backend').value='cpu';status('WebGPU failed ('+e.message+'). Trying CPU…');lock(false);return load(files,true);}
-    status('Load failed: '+e.message);}
-  lock(false);if(eng)$('input').focus();
-}
-$('load').onclick=()=>load();
-$('open').onclick=()=>$('file').click();
-$('file').onchange=e=>{
-  const files=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name));
-  e.target.value='';
-  if(files.length)load(files);
+    let base=await createImageBitmap(srcBlob),mask=null;
+    if(mode!=='up')mask=await getMask(srcBlob);
+    if(mode!=='bg'){
+      const s=Math.min(1,1024/Math.max(base.width,base.height)),c=canvas(Math.round(base.width*s),Math.round(base.height*s));
+      c.getContext('2d').drawImage(base,0,0,c.width,c.height);
+      const u=await loadUp();status('Upscaling…',0);
+      const url=await u.upscale(c.toDataURL('image/png'),{patchSize:64,padding:2,progress:p=>status('Upscaling…',p)});
+      base=await createImageBitmap(await (await fetch(url)).blob());
+    }
+    const W=base.width,H=base.height,out=canvas(W,H),ctx=out.getContext('2d');ctx.drawImage(base,0,0);
+    if(mask){ // apply alpha mask, scaled to the final size
+      const m=canvas(mask.width,mask.height),mc=m.getContext('2d'),d=mc.createImageData(mask.width,mask.height);
+      for(let i=0;i<mask.data.length;i++)d.data[i*4+3]=mask.data[i];
+      mc.putImageData(d,0,0);ctx.imageSmoothingQuality='high';ctx.globalCompositeOperation='destination-in';ctx.drawImage(m,0,0,W,H);
+    }
+    outBlob=await new Promise(r=>out.toBlob(r,'image/png'));
+    $('outImg').src=URL.createObjectURL(outBlob);status(`Done: ${W}×${H} PNG`);acts.forEach(i=>$(i).disabled=false);
+  }catch(e){console.error(e);status('Processing failed: '+e.message+'. Try a smaller image.')}
+  finally{$('run').disabled=false}
 };
 
-// ---- chats ----
-function add(cls,html){
-  $('empty')?.remove();
-  const d=document.createElement('div');d.className='msg '+cls;d.innerHTML=html;
-  $('chat').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;return d;
+const fname=()=>`cutout-${Date.now()}.png`;
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+async function share(blob,name){
+  const f=new File([blob],name,{type:'image/png'});
+  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f],title:name})}catch{}}else download(blob,name);
 }
-function newChat(){
-  cur={id:crypto.randomUUID(),title:'New chat',created:Date.now(),updated:Date.now(),messages:[]};
-  $('chat').innerHTML='<div class="empty" id="empty"><b>Ask anything.</b>Pick CPU or WebGPU, choose a model size, or open a .gguf file you already have.</div>';
-}
-function openChat(c){
-  cur=c;$('chat').innerHTML='';
-  c.messages.forEach(m=>m.role==='user'?add('user','').textContent=m.content:(m.grammarOf!=null?add('bot','').append(diffView(m.grammarOf,m.content)):add('bot',render(m.content))));
-}
-const saveChat=()=>{cur.updated=Date.now();return put('chats',cur);};
-async function send(){
-  const q=$('input').value.trim();if(!q||busy||!eng)return;
-  busy=true;$('send').textContent='Stop';$('input').value='';grow();
-  add('user','').textContent=q;const gram=grammarOn();cur.messages.push({role:'user',content:q,...(gram&&{grammar:true})});
-  if(cur.messages.length===1)cur.title=q.slice(0,60);
-  const out=add('bot','<p>…</p>');let text='',queued=false;
-  let done=false;const paint=()=>{queued=false;if(done)return;out.innerHTML=render(text);$('chat').scrollTop=$('chat').scrollHeight;};
-  try{
-    const final=await eng.chat(gram?[GSYS,{role:'user',content:q}]:[SYS,...cur.messages.filter(m=>!m.grammar&&m.grammarOf==null).map(({role,content})=>({role,content}))],t=>{text=t;if(!queued){queued=true;requestAnimationFrame(paint);}},gram?0.1:0.7);
-    if(typeof final==='string')text=final||'_Stopped._';
-  }catch(e){if(!text)text='_Stopped._';else if(e.name!=='AbortError'&&!/abort/i.test(e.message))text+='\n\n_Error: '+e.message+'_';}
-  if(gram&&text!=='_Stopped._'){done=true;text=clean(text);out.replaceChildren(diffView(q,text));cur.messages.push({role:'assistant',content:text,grammarOf:q});}
-  else{paint();cur.messages.push({role:'assistant',content:text});}
-  await saveChat();
-  busy=false;$('send').textContent='Send';
-}
-function grow(){const t=$('input');t.style.height='auto';t.style.height=t.scrollHeight+'px';}
-$('send').onclick=()=>busy?eng.stop():send();
-$('input').addEventListener('input',grow);
-$('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();send();}});
+$('save').onclick=async()=>{await tx('readwrite',s=>s.add({blob:outBlob,name:fname(),t:Date.now()}));status('Saved.');render()};
+$('share').onclick=()=>share(outBlob,fname());
+$('dl').onclick=()=>download(outBlob,fname());
 
-// ---- grammar mode ----
-const GSYS={role:'system',content:"You are a careful academic copy editor. Correct only grammar, spelling, punctuation, subject-verb agreement, tense consistency and article use. Keep the author's wording, voice, sentence structure, technical terms, citations, numbers, LaTeX and formatting unless they are grammatically wrong. Never add, remove, rephrase or summarise content. Reply with the corrected text only, with no comments."};
-const clean=t=>t.trim().replace(/^(here is |here's )?(the )?corrected( text| version)?:?\s*\n?/i,'').replace(/^"([\s\S]*)"$/,'$1').trim();
-function diffView(a,b){
-  const tok=s=>s.match(/\s+|\w+|[^\s\w]/g)||[];
-  const A=tok(a),B=tok(b),n=A.length,m=B.length;
-  const box=document.createElement('div');box.className='diff';
-  if(n*m>6e6||n>65000){box.textContent=b;return box;}
-  const L=Array.from({length:n+1},()=>new Uint16Array(m+1));
-  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
-  const ops=[];
-  const push=(k,t)=>{const l=ops.at(-1);
-    if(k==='eq'){if(l&&l.eq!=null)l.eq+=t;else ops.push({eq:t});}
-    else{if(!l||l.eq!=null)ops.push({del:'',ins:''});ops.at(-1)[k]+=t;}};
-  let i=0,j=0;
-  while(i<n||j<m){
-    if(i<n&&j<m&&A[i]===B[j]){push('eq',A[i]);i++;j++;}
-    else if(j<m&&(i===n||L[i][j+1]>=L[i+1][j]))push('ins',B[j++]);
-    else push('del',A[i++]);
-  }
-  // fold single spaces sitting between two changes into one change
-  for(let k=1;k<ops.length-1;k++)if(ops[k].eq!=null&&/^ $/.test(ops[k].eq)&&ops[k-1].eq==null&&ops[k+1].eq==null){
-    const p=ops[k-1],q=ops[k+1];p.del+=' '+q.del;p.ins+=' '+q.ins;ops.splice(k,2);k--;}
-  let cnt=0;
-  ops.forEach(o=>{
-    if(o.eq!=null){box.append(o.eq);return;}
-    cnt++;const s=document.createElement('span');s.className='chg';s.tabIndex=0;s.title='Tap to reject or restore';s.o=o;
-    if(o.del){const d=document.createElement('del');d.textContent=o.del;s.append(d);}
-    if(o.ins){const x=document.createElement('ins');x.textContent=o.ins;s.append(x);}
-    s.onclick=()=>s.classList.toggle('rej');
-    s.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();s.classList.toggle('rej');}};
-    box.append(s);});
-  const acts=document.createElement('div');acts.className='acts';acts.style.cssText='margin-top:.6rem;align-items:center';
-  const info=document.createElement('small');info.className='muted';info.style.flex='1';
-  info.textContent=cnt?`${cnt} change${cnt>1?'s':''}. Tap a change to reject it; tap again to restore it.`:'No changes needed.';
-  const copy=document.createElement('button');copy.textContent='Copy corrected text';
-  copy.onclick=async()=>{
-    const t=[...box.childNodes].map(nd=>nd.nodeType===3?nd.textContent:nd.classList.contains('rej')?nd.o.del:nd.o.ins).join('');
-    await navigator.clipboard.writeText(t);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy corrected text',1500);};
-  acts.append(info,copy);
-  const wrap=document.createElement('div');wrap.append(box,acts);return wrap;
+async function render(){
+  const all=(await tx('readonly',s=>s.getAll())).reverse();
+  if(!all.length){$('gal').innerHTML='<p class="mut">Processed images you save appear here.</p>';return}
+  $('gal').replaceChildren(...all.map(r=>{
+    const f=document.createElement('figure');
+    f.innerHTML=`<div class="chk"><img alt="${r.name}" src="${URL.createObjectURL(r.blob)}"></div><figcaption><button data-a="s">Share</button><button data-a="d">Delete</button></figcaption>`;
+    f.onclick=async e=>{const a=e.target.dataset.a;if(a==='s')share(r.blob,r.name);if(a==='d'){await tx('readwrite',s=>s.delete(r.id));render()}};
+    return f;
+  }));
 }
-const grammarOn=()=>$('mode').getAttribute('aria-pressed')==='true';
-$('mode').onclick=()=>{const on=!grammarOn();$('mode').setAttribute('aria-pressed',on);
-  if(eng)$('input').placeholder=on?'Paste text to correct…':'Ask Qwen…';};
+render();
 
-// ---- saved data panel ----
-function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
-const toMd=c=>`# ${c.title}\n\n`+c.messages.map(m=>`**${m.role==='user'?'You':'Qwen'}:**\n\n${m.content}`).join('\n\n---\n\n');
-const safe=t=>t.replace(/[^\w\- ]+/g,'').trim().slice(0,40)||'chat';
-function row(title,sub,acts){
-  const d=document.createElement('div');d.className='row';d.innerHTML='<div><b></b><small></small></div>';
-  d.querySelector('b').textContent=title;d.querySelector('small').textContent=sub;
-  acts.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;d.append(b);});return d;
+// Web Share Target: the service worker stashes the shared file in Cache Storage
+if(new URLSearchParams(location.search).has('shared')){
+  const c=await caches.open('share'),key=new URL('shared-image',location.href),r=await c.match(key);
+  if(r){setInput(await r.blob());await c.delete(key)}
+  history.replaceState(null,'',location.pathname);
 }
-async function openPanel(){
-  const chats=(await all('chats')).sort((a,b)=>b.updated-a.updated);
-  $('chats').innerHTML=chats.length?'':'<p class="muted">No saved chats yet.</p>';
-  chats.forEach(c=>$('chats').append(row(c.title,new Date(c.updated).toLocaleString()+` · ${c.messages.length} messages`,[
-    ['Open',()=>{openChat(c);$('panel').close();}],
-    ['Export',()=>dl(safe(c.title)+'.md',toMd(c),'text/markdown')],
-    ['Delete',async()=>{await del('chats',c.id);if(cur.id===c.id)newChat();openPanel();}]])));
-  const models=await all('models');
-  $('models').innerHTML=models.length?'':'<p class="muted">No models saved yet.</p>';
-  models.forEach(m=>$('models').append(row(m.name,`${mb(m.size)} MB`,[['Delete',async()=>{await del('models',m.key);await fillModels();openPanel();}]])));
-  if(!$('panel').open)$('panel').showModal();
-}
-$('chatsBtn').onclick=openPanel;
-$('close').onclick=()=>$('panel').close();
-$('newChat').onclick=()=>{newChat();$('panel').close();};
-$('expAll').onclick=async()=>dl('qwen-chats.json',JSON.stringify(await all('chats'),null,2),'application/json');
-$('delChats').onclick=async()=>{if(confirm('Delete every saved chat?')){await clear('chats');newChat();openPanel();}};
-$('delModels').onclick=async()=>{if(!confirm('Delete every saved model? They will need to download again.'))return;
-  await clear('models');
-  await fillModels();openPanel();};
-
-if(!navigator.gpu){const o=$('backend').options[1];o.disabled=true;o.text='WebGPU (not available)';}
-if(navigator.gpu)$('backend').value='gpu';
-newChat();fillModels().then(()=>status('Choose a model and press Load. Downloads are saved on this device, so later loads work offline.'));
-</script>
-</body>
-</html>
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
