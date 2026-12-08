@@ -42,6 +42,18 @@ main{flex:1;overflow-y:auto;padding:1rem}
 .empty b{display:block;font:600 1.5rem "Literata",Georgia,serif;color:var(--ink);margin-bottom:.4rem}
 footer{display:flex;gap:.5rem;padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom,0));border-top:2px solid var(--ink);background:var(--paper)}
 textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:6px;padding:.55rem;background:var(--paper);max-height:35vh;font-size:16px}
+dialog{border:2px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);width:min(36rem,94vw);max-height:85vh;padding:1rem}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog h2{font:600 1.1rem "Literata",Georgia,serif;margin:1rem 0 .4rem}
+.row{display:flex;gap:.4rem;align-items:center;padding:.45rem 0;border-bottom:1px solid var(--line)}
+.row div{flex:1;min-width:0}.row b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.row small,.muted{color:var(--pencil);font-size:.8rem}.row button,.acts button{padding:.25rem .6rem;font-size:.85rem}
+.acts{display:flex;flex-wrap:wrap;gap:.4rem}
+#mode[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+:root{--del:#f6c9c9;--ins:#c9ecc9}@media (prefers-color-scheme:dark){:root{--del:#5a2525;--ins:#1f4a2a}}
+.diff{white-space:pre-wrap}.chg{cursor:pointer;border-radius:3px}
+.chg del{background:var(--del)}.chg ins{background:var(--ins);text-decoration:none}
+.chg.rej ins{display:none}.chg.rej del{background:none;text-decoration:none;outline:1px dashed var(--pencil)}
 @media (prefers-reduced-motion:reduce){#bar{transition:none}}
 </style>
 </head>
@@ -54,13 +66,21 @@ textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:6px;paddi
   </select>
   <select id="model" aria-label="Model"></select>
   <button id="load" class="primary">Load</button>
-  <button id="open" title="Load a .gguf file from this device (runs on CPU)">Open file</button>
+  <button id="chatsBtn">Chats</button>
+  <button id="open" title="Load a .gguf model file from this device">Open file</button>
   <input id="file" type="file" accept=".gguf" multiple hidden>
 </header>
+<dialog id="panel">
+  <div class="acts"><button id="newChat" class="primary">New chat</button><button id="expAll">Export all chats</button><button id="delChats">Delete all chats</button><button id="close" style="margin-left:auto">Close</button></div>
+  <h2>Saved chats</h2><div id="chats"></div>
+  <h2>Saved models</h2><div id="models"></div>
+  <div class="acts" style="margin-top:.6rem"><button id="delModels">Delete all saved models</button></div>
+</dialog>
 <div id="bar"></div>
 <div id="status">Starting…</div>
 <main id="chat"><div class="empty" id="empty"><b>Ask anything.</b>Pick CPU or WebGPU, choose a model size, or open a .gguf file you already have.</div></main>
 <footer>
+  <button id="mode" aria-pressed="false" title="Academic grammar correction">Grammar</button>
   <textarea id="input" rows="1" placeholder="Load a model to start" disabled></textarea>
   <button id="send" class="primary" disabled>Send</button>
 </footer>
@@ -69,16 +89,25 @@ const $=id=>document.getElementById(id);
 const status=t=>$('status').textContent=t;
 const bar=f=>$('bar').style.width=(f*100)+'%';
 const mb=b=>(b/1048576).toFixed(0);
-const WL='https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.1/esm/';
+const WL='https://cdn.jsdelivr.net/npm/@wllama/wllama@3.13.0/esm/';
 const HF='https://huggingface.co/Qwen/';
-const CPU_MODELS=[
-  ['Qwen2.5 0.5B Instruct (≈400 MB)',HF+'Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf'],
-  ['Qwen2.5 1.5B Instruct (≈1.1 GB)',HF+'Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf'],
-  ['Qwen2.5 3B Instruct (≈2 GB)',HF+'Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf'],
-  ['Qwen2.5 7B Instruct (≈4.7 GB)',[1,2].map(i=>HF+`Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m-0000${i}-of-00002.gguf`)],
+const MODELS=[
+  {name:'Qwen3.5 2B — best all-rounder (≈1.3 GB)',repo:'lmstudio-community/Qwen3.5-2B-GGUF',quant:'Q4_K_M'},
+  {name:'LFM2.5 1.2B Thinking — fast, strong at math (≈0.7 GB)',repo:'LiquidAI/LFM2.5-1.2B-Thinking-GGUF',quant:'Q4_K_M'},
+  {name:'Qwen2.5 3B Instruct — laptop (≈2 GB)',urls:[HF+'Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf']},
+  {name:'Qwen2.5 7B Instruct — laptop (≈4.7 GB)',urls:[1,2].map(i=>HF+`Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m-0000${i}-of-00002.gguf`)},
 ];
-let webllm,eng=null,busy=false;
-const history=[{role:'system',content:'You are a helpful assistant. Use Markdown. Write math with LaTeX: $...$ inline and $$...$$ for display. For full LaTeX documents use a ```latex code block.'}];
+const SYS={role:'system',content:'You are a helpful assistant. Use Markdown. Write math with LaTeX: $...$ inline and $$...$$ for display. For full LaTeX documents use a ```latex code block.'};
+let webllm,gpuCfg,eng=null,busy=false,cur;
+
+// ---- IndexedDB ----
+const db=await new Promise((res,rej)=>{const r=indexedDB.open('qwen-notebook',1);
+  r.onupgradeneeded=()=>{r.result.createObjectStore('chats',{keyPath:'id'});r.result.createObjectStore('models',{keyPath:'key'});};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
+const tx=(s,m,f)=>new Promise((res,rej)=>{const t=db.transaction(s,m),q=f(t.objectStore(s));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error);});
+const get=(s,k)=>tx(s,'readonly',o=>o.get(k)),put=(s,v)=>tx(s,'readwrite',o=>o.put(v)),
+      del=(s,k)=>tx(s,'readwrite',o=>o.delete(k)),all=s=>tx(s,'readonly',o=>o.getAll()),clear=s=>tx(s,'readwrite',o=>o.clear());
+navigator.storage?.persist?.();
 
 // ---- rendering ----
 const math=(t,d)=>{try{return katex.renderToString(t,{displayMode:d,throwOnError:false});}catch{return t;}};
@@ -100,85 +129,207 @@ function render(text){
 }
 
 // ---- model lists ----
-async function fillModels(){
-  const sel=$('model');sel.innerHTML='';
-  if($('backend').value==='cpu'){
-    CPU_MODELS.forEach(([name],i)=>sel.add(new Option(name,i)));
-    sel.value='1';
-  }else{
-    status('Loading the WebGPU library…');
-    webllm??=await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.78/+esm');
-    const list=webllm.prebuiltAppConfig.model_list.filter(m=>/qwen/i.test(m.model_id));
-    list.forEach(m=>sel.add(new Option(m.model_id.replace(/-MLC$/,'')+(m.vram_required_MB?` (≈${(m.vram_required_MB/1024).toFixed(1)} GB VRAM)`:''),m.model_id)));
-    sel.value=(list.find(m=>/1\.5B-Instruct-q4f16/.test(m.model_id))||list[0]).model_id;
-  }
-  status('Choose a model and press Load. The first load downloads it; later loads come from cache.');
+async function hfUrls(repo,quant){
+  const r=await fetch('https://huggingface.co/api/models/'+repo);
+  if(!r.ok)throw Error('could not reach Hugging Face (HTTP '+r.status+')');
+  const re=new RegExp('[-_.]'+quant+'(-\\d{5}-of-\\d{5})?\\.gguf$','i');
+  const f=(await r.json()).siblings.map(s=>s.rfilename).filter(n=>re.test(n)&&!/mmproj|UD-/i.test(n)).sort();
+  if(!f.length)throw Error(`no ${quant} file found in ${repo}`);
+  const parts=f.filter(n=>/-\d{5}-of-\d{5}\.gguf$/.test(n));
+  return (parts.length?parts:[f[0]]).map(n=>`https://huggingface.co/${repo}/resolve/main/${n}`);
 }
-$('backend').onchange=()=>fillModels().catch(e=>status('Could not list models: '+e.message));
+async function fillModels(){
+  const sel=$('model'),keep=sel.value;sel.innerHTML='';
+  MODELS.forEach((m,i)=>sel.add(new Option(m.name,'b'+i)));
+  (await all('models')).filter(m=>m.key.startsWith('file:')).forEach(m=>sel.add(new Option('Your file: '+m.name,m.key)));
+  sel.value=[...sel.options].some(o=>o.value===keep)?keep:'b0';
+}
 
-// ---- engines ----
-async function cpuEngine(src){
-  const {Wllama}=await import(WL+'index.js');
-  const w=new Wllama({'single-thread/wllama.wasm':WL+'single-thread/wllama.wasm','multi-thread/wllama.wasm':WL+'multi-thread/wllama.wasm'});
-  const opts={n_ctx:4096,progressCallback:({loaded,total})=>{bar(loaded/total);status(`Downloading ${mb(loaded)} / ${mb(total)} MB`);}};
-  if(src[0] instanceof File){status('Reading file…');await w.loadModel(src,opts);} else await w.loadModelFromUrl(src,opts);
+// ---- model storage ----
+async function blobsFor(key,name,getUrls){
+  const hit=await get('models',key);
+  if(hit){status('Loading saved model…');return hit.blobs;}
+  status('Finding model files…');
+  const urls=await getUrls(),blobs=[];
+  for(const [i,u] of urls.entries()){
+    const r=await fetch(u);if(!r.ok)throw Error('download failed (HTTP '+r.status+')');
+    const total=+r.headers.get('content-length')||0,rd=r.body.getReader(),parts=[];let got=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
+      if(total)bar(got/total);status(`Downloading${urls.length>1?` part ${i+1}/${urls.length}`:''}: ${mb(got)}${total?' / '+mb(total):''} MB`);}
+    blobs.push(new Blob(parts));
+  }
+  status('Saving model to this device…');
+  await put('models',{key,name,size:blobs.reduce((a,b)=>a+b.size,0),blobs});
+  return blobs;
+}
+
+// ---- engine: wllama v3 (llama.cpp), CPU or WebGPU ----
+const noThink=t=>t.replace(/<think>[\s\S]*?(<\/think>|$)/g,'');
+async function engine(blobs,gpu){
+  const [{Wllama},{default:paths}]=await Promise.all([import(WL+'index.js'),import(WL+'wasm-from-cdn.js')]);
+  const w=new Wllama(paths);
+  status(gpu?'Starting model on WebGPU…':'Starting model on CPU…');
+  await w.loadModel(blobs,{n_ctx:4096,n_gpu_layers:gpu?999:0,jinja:true});
+  let stopped=false;
   return{
-    chat:(msgs,on)=>w.createChatCompletion(msgs,{nPredict:1024,sampling:{temp:0.7,top_p:0.9},onNewToken:(t,p,cur)=>on(cur)}),
+    chat:async(msgs,on,temp=0.7)=>{
+      stopped=false;let c='',r='';
+      const s=await w.createChatCompletion({messages:msgs,stream:true,max_tokens:2048,temperature:temp,top_p:0.9});
+      for await(const ch of s){
+        const d=ch.choices?.[0]?.delta||{};c+=d.content||'';r+=d.reasoning_content||'';
+        const vis=noThink(c).trimStart();
+        on(vis||(r||c.includes('<think>')?'_Thinking…_':''));
+        if(stopped){await s.return?.();break;}
+      }
+      return noThink(c).trim();},
+    stop:()=>{stopped=true;},
     unload:()=>w.exit()};
 }
-async function gpuEngine(id){
-  const e=await webllm.CreateMLCEngine(id,{initProgressCallback:p=>{status(p.text);bar(p.progress);}});
-  return{
-    chat:async(msgs,on)=>{let t='';const s=await e.chat.completions.create({messages:msgs,stream:true,temperature:0.7});
-      for await(const c of s){t+=c.choices[0]?.delta?.content||'';on(t);}return t;},
-    unload:()=>e.unload()};
-}
 function lock(on){['backend','model','load','open'].forEach(id=>$(id).disabled=on);$('input').disabled=$('send').disabled=on||!eng;}
-async function load(src){
-  lock(true);
+async function load(files,retry){
+  lock(true);const gpu=$('backend').value==='gpu';
   try{
     if(eng){await eng.unload();eng=null;}
-    eng=src.files?await cpuEngine(src.files)
-      :$('backend').value==='cpu'?await cpuEngine([].concat(CPU_MODELS[$('model').value][1]))
-      :await gpuEngine($('model').value);
-    bar(0);status(`Ready${src.name?' — '+src.name:''}. Ask a question.`);
-    $('input').placeholder='Ask Qwen…';
-  }catch(e){bar(0);status('Load failed: '+e.message+($('backend').value==='gpu'?' If your GPU lacks 16-bit float support, pick a q4f32 model.':''));}
+    const v=$('model').value;let label,blobs;
+    if(files){
+      label=files[0].name;const key='file:'+label;status('Saving your file to this device…');
+      await put('models',{key,name:label,size:files.reduce((a,b)=>a+b.size,0),blobs:files});
+      await fillModels();$('model').value=key;blobs=files;
+    }else if(v.startsWith('b')){
+      const m=MODELS[v.slice(1)];label=m.name.split(' — ')[0];
+      blobs=await blobsFor(m.repo?`hf:${m.repo}:${m.quant}`:'url:'+m.urls[0],label,async()=>m.urls||hfUrls(m.repo,m.quant));
+    }else{const m=await get('models',v);label=m.name;blobs=m.blobs;}
+    eng=await engine(blobs,gpu);
+    bar(0);status(`Ready: ${label} on ${gpu?'WebGPU':'CPU'}`);
+    $('input').placeholder=grammarOn()?'Paste text to correct…':'Ask anything…';
+  }catch(e){bar(0);
+    if(gpu&&!retry){$('backend').value='cpu';status('WebGPU failed ('+e.message+'). Trying CPU…');lock(false);return load(files,true);}
+    status('Load failed: '+e.message);}
   lock(false);if(eng)$('input').focus();
 }
-$('load').onclick=()=>load({});
+$('load').onclick=()=>load();
 $('open').onclick=()=>$('file').click();
 $('file').onchange=e=>{
   const files=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name));
-  if(files.length){$('backend').value='cpu';fillModels();load({files,name:files[0].name});}
   e.target.value='';
+  if(files.length)load(files);
 };
 
-// ---- chat ----
+// ---- chats ----
 function add(cls,html){
   $('empty')?.remove();
   const d=document.createElement('div');d.className='msg '+cls;d.innerHTML=html;
   $('chat').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;return d;
 }
+function newChat(){
+  cur={id:crypto.randomUUID(),title:'New chat',created:Date.now(),updated:Date.now(),messages:[]};
+  $('chat').innerHTML='<div class="empty" id="empty"><b>Ask anything.</b>Pick CPU or WebGPU, choose a model size, or open a .gguf file you already have.</div>';
+}
+function openChat(c){
+  cur=c;$('chat').innerHTML='';
+  c.messages.forEach(m=>m.role==='user'?add('user','').textContent=m.content:(m.grammarOf!=null?add('bot','').append(diffView(m.grammarOf,m.content)):add('bot',render(m.content))));
+}
+const saveChat=()=>{cur.updated=Date.now();return put('chats',cur);};
 async function send(){
   const q=$('input').value.trim();if(!q||busy||!eng)return;
-  busy=true;$('send').disabled=true;$('input').value='';grow();
-  add('user','').textContent=q;history.push({role:'user',content:q});
+  busy=true;$('send').textContent='Stop';$('input').value='';grow();
+  add('user','').textContent=q;const gram=grammarOn();cur.messages.push({role:'user',content:q,...(gram&&{grammar:true})});
+  if(cur.messages.length===1)cur.title=q.slice(0,60);
   const out=add('bot','<p>…</p>');let text='',queued=false;
-  const paint=()=>{queued=false;out.innerHTML=render(text);$('chat').scrollTop=$('chat').scrollHeight;};
+  let done=false;const paint=()=>{queued=false;if(done)return;out.innerHTML=render(text);$('chat').scrollTop=$('chat').scrollHeight;};
   try{
-    const final=await eng.chat(history,t=>{text=t;if(!queued){queued=true;requestAnimationFrame(paint);}});
-    text=final||text;paint();history.push({role:'assistant',content:text});
-  }catch(e){out.textContent='Generation stopped: '+e.message;history.pop();}
-  busy=false;$('send').disabled=false;
+    const final=await eng.chat(gram?[GSYS,{role:'user',content:q}]:[SYS,...cur.messages.filter(m=>!m.grammar&&m.grammarOf==null).map(({role,content})=>({role,content}))],t=>{text=t;if(!queued){queued=true;requestAnimationFrame(paint);}},gram?0.1:0.7);
+    if(typeof final==='string')text=final||'_Stopped._';
+  }catch(e){if(!text)text='_Stopped._';else if(e.name!=='AbortError'&&!/abort/i.test(e.message))text+='\n\n_Error: '+e.message+'_';}
+  if(gram&&text!=='_Stopped._'){done=true;text=clean(text);out.replaceChildren(diffView(q,text));cur.messages.push({role:'assistant',content:text,grammarOf:q});}
+  else{paint();cur.messages.push({role:'assistant',content:text});}
+  await saveChat();
+  busy=false;$('send').textContent='Send';
 }
 function grow(){const t=$('input');t.style.height='auto';t.style.height=t.scrollHeight+'px';}
-$('send').onclick=send;
+$('send').onclick=()=>busy?eng.stop():send();
 $('input').addEventListener('input',grow);
 $('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();send();}});
 
+// ---- grammar mode ----
+const GSYS={role:'system',content:"You are a careful academic copy editor. Correct only grammar, spelling, punctuation, subject-verb agreement, tense consistency and article use. Keep the author's wording, voice, sentence structure, technical terms, citations, numbers, LaTeX and formatting unless they are grammatically wrong. Never add, remove, rephrase or summarise content. Reply with the corrected text only, with no comments."};
+const clean=t=>t.trim().replace(/^(here is |here's )?(the )?corrected( text| version)?:?\s*\n?/i,'').replace(/^"([\s\S]*)"$/,'$1').trim();
+function diffView(a,b){
+  const tok=s=>s.match(/\s+|\w+|[^\s\w]/g)||[];
+  const A=tok(a),B=tok(b),n=A.length,m=B.length;
+  const box=document.createElement('div');box.className='diff';
+  if(n*m>6e6||n>65000){box.textContent=b;return box;}
+  const L=Array.from({length:n+1},()=>new Uint16Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  const ops=[];
+  const push=(k,t)=>{const l=ops.at(-1);
+    if(k==='eq'){if(l&&l.eq!=null)l.eq+=t;else ops.push({eq:t});}
+    else{if(!l||l.eq!=null)ops.push({del:'',ins:''});ops.at(-1)[k]+=t;}};
+  let i=0,j=0;
+  while(i<n||j<m){
+    if(i<n&&j<m&&A[i]===B[j]){push('eq',A[i]);i++;j++;}
+    else if(j<m&&(i===n||L[i][j+1]>=L[i+1][j]))push('ins',B[j++]);
+    else push('del',A[i++]);
+  }
+  // fold single spaces sitting between two changes into one change
+  for(let k=1;k<ops.length-1;k++)if(ops[k].eq!=null&&/^ $/.test(ops[k].eq)&&ops[k-1].eq==null&&ops[k+1].eq==null){
+    const p=ops[k-1],q=ops[k+1];p.del+=' '+q.del;p.ins+=' '+q.ins;ops.splice(k,2);k--;}
+  let cnt=0;
+  ops.forEach(o=>{
+    if(o.eq!=null){box.append(o.eq);return;}
+    cnt++;const s=document.createElement('span');s.className='chg';s.tabIndex=0;s.title='Tap to reject or restore';s.o=o;
+    if(o.del){const d=document.createElement('del');d.textContent=o.del;s.append(d);}
+    if(o.ins){const x=document.createElement('ins');x.textContent=o.ins;s.append(x);}
+    s.onclick=()=>s.classList.toggle('rej');
+    s.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();s.classList.toggle('rej');}};
+    box.append(s);});
+  const acts=document.createElement('div');acts.className='acts';acts.style.cssText='margin-top:.6rem;align-items:center';
+  const info=document.createElement('small');info.className='muted';info.style.flex='1';
+  info.textContent=cnt?`${cnt} change${cnt>1?'s':''}. Tap a change to reject it; tap again to restore it.`:'No changes needed.';
+  const copy=document.createElement('button');copy.textContent='Copy corrected text';
+  copy.onclick=async()=>{
+    const t=[...box.childNodes].map(nd=>nd.nodeType===3?nd.textContent:nd.classList.contains('rej')?nd.o.del:nd.o.ins).join('');
+    await navigator.clipboard.writeText(t);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy corrected text',1500);};
+  acts.append(info,copy);
+  const wrap=document.createElement('div');wrap.append(box,acts);return wrap;
+}
+const grammarOn=()=>$('mode').getAttribute('aria-pressed')==='true';
+$('mode').onclick=()=>{const on=!grammarOn();$('mode').setAttribute('aria-pressed',on);
+  if(eng)$('input').placeholder=on?'Paste text to correct…':'Ask Qwen…';};
+
+// ---- saved data panel ----
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+const toMd=c=>`# ${c.title}\n\n`+c.messages.map(m=>`**${m.role==='user'?'You':'Qwen'}:**\n\n${m.content}`).join('\n\n---\n\n');
+const safe=t=>t.replace(/[^\w\- ]+/g,'').trim().slice(0,40)||'chat';
+function row(title,sub,acts){
+  const d=document.createElement('div');d.className='row';d.innerHTML='<div><b></b><small></small></div>';
+  d.querySelector('b').textContent=title;d.querySelector('small').textContent=sub;
+  acts.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;d.append(b);});return d;
+}
+async function openPanel(){
+  const chats=(await all('chats')).sort((a,b)=>b.updated-a.updated);
+  $('chats').innerHTML=chats.length?'':'<p class="muted">No saved chats yet.</p>';
+  chats.forEach(c=>$('chats').append(row(c.title,new Date(c.updated).toLocaleString()+` · ${c.messages.length} messages`,[
+    ['Open',()=>{openChat(c);$('panel').close();}],
+    ['Export',()=>dl(safe(c.title)+'.md',toMd(c),'text/markdown')],
+    ['Delete',async()=>{await del('chats',c.id);if(cur.id===c.id)newChat();openPanel();}]])));
+  const models=await all('models');
+  $('models').innerHTML=models.length?'':'<p class="muted">No models saved yet.</p>';
+  models.forEach(m=>$('models').append(row(m.name,`${mb(m.size)} MB`,[['Delete',async()=>{await del('models',m.key);await fillModels();openPanel();}]])));
+  if(!$('panel').open)$('panel').showModal();
+}
+$('chatsBtn').onclick=openPanel;
+$('close').onclick=()=>$('panel').close();
+$('newChat').onclick=()=>{newChat();$('panel').close();};
+$('expAll').onclick=async()=>dl('qwen-chats.json',JSON.stringify(await all('chats'),null,2),'application/json');
+$('delChats').onclick=async()=>{if(confirm('Delete every saved chat?')){await clear('chats');newChat();openPanel();}};
+$('delModels').onclick=async()=>{if(!confirm('Delete every saved model? They will need to download again.'))return;
+  await clear('models');
+  await fillModels();openPanel();};
+
 if(!navigator.gpu){const o=$('backend').options[1];o.disabled=true;o.text='WebGPU (not available)';}
-fillModels();
+if(navigator.gpu)$('backend').value='gpu';
+newChat();fillModels().then(()=>status('Choose a model and press Load. Downloads are saved on this device, so later loads work offline.'));
 </script>
 </body>
 </html>
